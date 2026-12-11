@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LandSafe — Landslide Early Warning</title>
+  <meta name="description" content="Assess landslide risk from slope, rainfall, soil, vegetation and site history.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%231f4335'/%3E%3Cpath d='M6 23 12 13l4 5 4-8 6 13' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --forest: #1f4335;
+      --forest-2: #2d5a46;
+      --cream: #f2efe6;
+      --paper: #fffdf7;
+      --ink: #20251f;
+      --muted: #71766d;
+      --line: #dedfd4;
+      --amber: #d69a31;
+      --low: #4d8061;
+      --watch: #d69a31;
+      --warning: #d66b32;
+      --danger: #bb3b31;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 88% 8%, rgba(214,154,49,.09), transparent 22rem),
+        var(--cream);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .topbar {
+      height: 72px;
+      background: var(--forest);
+      color: #fff;
+      display: flex;
+      align-items: center;
+    }
+
+    .topbar-inner,
+    main {
+      width: min(1180px, calc(100% - 40px));
+      margin-inline: auto;
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -.4px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255,255,255,.42);
+      border-radius: 50%;
+    }
+
+    .brand-mark svg { width: 21px; height: 21px; }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: rgba(255,255,255,.78);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #85b692;
+      box-shadow: 0 0 0 4px rgba(133,182,146,.13);
+    }
+
+    main { padding: 42px 0 56px; }
+
+    .intro {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0 0 7px;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: clamp(32px, 4vw, 44px);
+      line-height: 1.05;
+      letter-spacing: -1.8px;
+    }
+
+    .intro p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 560px;
+      line-height: 1.55;
+    }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(380px, .92fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      background: rgba(255,253,247,.94);
+      border: 1px solid rgba(87,91,75,.12);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(39,52,40,.055);
+    }
+
+    .card-header {
+      min-height: 64px;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      letter-spacing: -.2px;
+    }
+
+    .card-body { padding: 22px; }
+
+    .preset-label {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .09em;
+      margin-bottom: 9px;
+    }
+
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-bottom: 23px;
+    }
+
+    .preset {
+      min-height: 58px;
+      padding: 9px 8px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #faf9f3;
+      color: var(--ink);
+      cursor: pointer;
+      font: 600 12px/1.25 Inter, ui-sans-serif, sans-serif;
+      transition: .18s ease;
+    }
+
+    .preset:hover,
+    .preset:focus-visible {
+      border-color: var(--forest-2);
+      background: #f1f4ed;
+      outline: none;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 19px 22px;
+    }
+
+    .field.full { grid-column: 1 / -1; }
+
+    .field label,
+    .range-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .field label span,
+    .range-label span {
+      color: var(--forest-2);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 5px;
+      margin: 7px 0 5px;
+      border-radius: 20px;
+      appearance: none;
+      background: linear-gradient(to right, var(--forest-2) var(--fill, 50%), #dedfd7 var(--fill, 50%));
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      width: 17px;
+      height: 17px;
+      appearance: none;
+      border: 3px solid var(--paper);
+      border-radius: 50%;
+      background: var(--forest-2);
+      box-shadow: 0 1px 5px rgba(32,67,53,.28);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border: 3px solid var(--paper);
+      border-radius: 50%;
+      background: var(--forest-2);
+      cursor: pointer;
+    }
+
+    select {
+      width: 100%;
+      height: 43px;
+      margin-top: 1px;
+      padding: 0 38px 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23606a62' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 5 3 3 3-3'/%3E%3C/svg%3E") no-repeat right 12px center;
+      color: var(--ink);
+      appearance: none;
+      font: 500 13px Inter, ui-sans-serif, sans-serif;
+    }
+
+    .result-column { display: grid; gap: 18px; }
+
+    .alert-card {
+      overflow: hidden;
+      border: 0;
+      background: var(--low);
+      color: #fff;
+      transition: background .25s ease;
+    }
+
+    .alert-main {
+      min-height: 166px;
+      padding: 21px 23px 19px;
+      display: grid;
+      grid-template-columns: 1fr 112px;
+      align-items: end;
+    }
+
+    .eyebrow {
+      margin-bottom: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .13em;
+      opacity: .72;
+    }
+
+    .alert-name {
+      margin: 0 0 5px;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 29px;
+      line-height: 1;
+    }
+
+    .alert-message {
+      max-width: 290px;
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+      opacity: .9;
+    }
+
+    .score-ring {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: conic-gradient(rgba(255,255,255,.95) var(--score-angle, 0deg), rgba(255,255,255,.18) 0);
+    }
+
+    .score-ring::before {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border-radius: 50%;
+      background: var(--alert-bg, var(--low));
+    }
+
+    .score-ring strong {
+      position: relative;
+      z-index: 1;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 30px;
+      letter-spacing: -1.5px;
+    }
+
+    .score-ring span {
+      position: absolute;
+      z-index: 1;
+      margin-top: 38px;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      opacity: .72;
+    }
+
+    .model-card .card-body { padding-top: 20px; }
+
+    .factors { display: grid; gap: 11px; }
+
+    .factor {
+      display: grid;
+      grid-template-columns: 92px 1fr 38px;
+      align-items: center;
+      gap: 9px;
+      font-size: 12px;
+    }
+
+    .factor-name { color: var(--muted); }
+
+    .factor-track {
+      height: 7px;
+      overflow: hidden;
+      border-radius: 20px;
+      background: #e8e9e1;
+    }
+
+    .factor-bar {
+      height: 100%;
+      border-radius: 20px;
+      background: var(--amber);
+      transition: width .25s ease;
+    }
+
+    .factor-value {
+      text-align: right;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .model-note {
+      margin: 18px 0 0;
+      padding-top: 15px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+
+    .model-note strong { color: var(--ink); }
+
+    @media (max-width: 900px) {
+      .dashboard { grid-template-columns: 1fr; }
+      .result-column { grid-template-columns: 1fr 1fr; }
+      .alert-main { min-height: 174px; }
+    }
+
+    @media (max-width: 640px) {
+      .topbar { height: 62px; }
+      .topbar-inner, main { width: min(100% - 28px, 1180px); }
+      .status { display: none; }
+      main { padding-top: 28px; }
+      .intro { align-items: start; }
+      h1 { font-size: 34px; }
+      .presets { grid-template-columns: 1fr; }
+      .preset { min-height: 44px; }
+      .controls { grid-template-columns: 1fr; }
+      .field.full { grid-column: auto; }
+      .card-body { padding: 18px; }
+      .result-column { grid-template-columns: 1fr; }
+      .alert-main { grid-template-columns: 1fr 96px; min-height: 160px; }
+      .score-ring { width: 96px; height: 96px; }
+      .alert-name { font-size: 25px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 18.5 8.2 10l3.1 4 3.2-6.2L21 18.5"/>
+            <path d="M3 18.5h18"/>
+            <circle cx="14.5" cy="7.8" r="1"/>
+          </svg>
+        </span>
+        LandSafe
+      </div>
+      <div class="status"><span class="status-dot"></span> Assessment ready</div>
+    </div>
+  </header>
+
+  <main>
+    <div class="intro">
+      <div>
+        <h1>Slope assessment</h1>
+        <p>Estimate landslide susceptibility and identify the conditions driving risk.</p>
+      </div>
+    </div>
+
+    <div class="dashboard">
+      <section class="card">
+        <div class="card-header">
+          <h2>Site conditions</h2>
+        </div>
+        <div class="card-body">
+          <span class="preset-label">Quick scenarios</span>
+          <div class="presets">
+            <button class="preset" data-p="nilgiris">Nilgiris ghat road<br><span class="preset-sub">Monsoon</span></button>
+            <button class="preset" data-p="plains">Coimbatore plains</button>
+            <button class="preset" data-p="cut">Fresh road cut<br><span class="preset-sub">Heavy rain</span></button>
+          </div>
+
+          <div class="controls">
+            <div class="field">
+              <div class="range-label"><label for="slope">Slope angle</label><span id="vslope"></span></div>
+              <input type="range" id="slope" min="0" max="60" value="25">
+            </div>
+            <div class="field">
+              <div class="range-label"><label for="r24">Rainfall · 24 hours</label><span id="vr24"></span></div>
+              <input type="range" id="r24" min="0" max="300" value="40">
+            </div>
+            <div class="field">
+              <div class="range-label"><label for="r72">Rainfall · 3 days</label><span id="vr72"></span></div>
+              <input type="range" id="r72" min="0" max="600" value="90">
+            </div>
+            <div class="field">
+              <div class="range-label"><label for="stream">Distance to stream</label><span id="vstream"></span></div>
+              <input type="range" id="stream" min="0" max="1000" step="10" value="300">
+            </div>
+            <div class="field">
+              <label for="soil">Soil type</label>
+              <select id="soil">
+                <option value="0">Hard rock</option>
+                <option value="0.8">Laterite</option>
+                <option value="1.4" selected>Clayey soil</option>
+                <option value="2">Loose debris / colluvium</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cover">Land cover</label>
+              <select id="cover">
+                <option value="0">Dense forest</option>
+                <option value="0.8" selected>Tea / plantation</option>
+                <option value="1.3">Sparse vegetation</option>
+                <option value="1.8">Barren / cut slope</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label for="hist">Past landslides nearby</label>
+              <select id="hist">
+                <option value="0">No recorded history</option>
+                <option value="1">Yes, within the local area</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="result-column">
+        <section class="card alert-card" id="alert">
+          <div class="alert-main">
+            <div>
+              <div class="eyebrow">Current alert</div>
+              <h2 class="alert-name" id="level"></h2>
+              <p class="alert-message" id="msg"></p>
+            </div>
+            <div class="score-ring" id="scoreRing">
+              <strong id="score"></strong>
+              <span>RISK</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card model-card">
+          <div class="card-header">
+            <h2>Risk factors</h2>
+          </div>
+          <div class="card-body">
+            <div class="factors" id="bars"></div>
+            <p class="model-note">
+              <strong>Model note:</strong> Logistic susceptibility index trained on 3,750 synthetic samples.
+              Use official IMD, GSI and District Disaster Management Authority guidance for real decisions.
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const MODEL = {
+      intercept: -5.9459,
+      coef: { slope: 0.07889, r24: 0.0105, r72: 0.00369, stream: -0.00222, soil: 0.91863, cover: 0.84314, hist: 1.20427 }
+    };
+
+    const $ = id => document.getElementById(id);
+    const PRESETS = {
+      nilgiris: { slope: 38, r24: 160, r72: 340, stream: 120, soil: "2", cover: "0.8", hist: "1" },
+      plains: { slope: 4, r24: 30, r72: 70, stream: 600, soil: "0.8", cover: "1.3", hist: "0" },
+      cut: { slope: 50, r24: 120, r72: 220, stream: 200, soil: "1.4", cover: "1.8", hist: "0" }
+    };
+
+    const LEVELS = [
+      { max: .25, name: "Low", message: "Normal conditions. Continue monitoring rainfall updates.", color: "#4d8061" },
+      { max: .50, name: "Watch", message: "Stay alert. Check slopes for new cracks or water seepage.", color: "#c18a32" },
+      { max: .75, name: "Warning", message: "Avoid unstable slopes and ghat roads. Prepare to move to safety.", color: "#c96332" },
+      { max: 1.01, name: "Danger", message: "Evacuate exposed slopes and valley areas. Follow official alerts.", color: "#b33b33" }
+    ];
+
+    function setRangeFill(input) {
+      const percent = (input.value - input.min) / (input.max - input.min) * 100;
+      input.style.setProperty("--fill", percent + "%");
+    }
+
+    function run() {
+      const s = +$("slope").value;
+      const a = +$("r24").value;
+      const b = +$("r72").value;
+      const d = +$("stream").value;
+
+      $("vslope").textContent = s + "°";
+      $("vr24").textContent = a + " mm";
+      $("vr72").textContent = b + " mm";
+      $("vstream").textContent = d + " m";
+
+      document.querySelectorAll('input[type="range"]').forEach(setRangeFill);
+
+      const c = MODEL.coef;
+      const factors = {
+        "Slope": c.slope * s,
+        "Soil": c.soil * $("soil").value,
+        "Land cover": c.cover * $("cover").value,
+        "Stream distance": c.stream * d,
+        "History": c.hist * $("hist").value,
+        "Rain · 24 h": c.r24 * a,
+        "Rain · 3 days": c.r72 * b
+      };
+
+      const z = Object.values(factors).reduce((sum, value) => sum + value, MODEL.intercept);
+      const probability = 1 / (1 + Math.exp(-z));
+      const level = LEVELS.find(item => probability < item.max);
+
+      $("score").textContent = Math.round(probability * 100) + "%";
+      $("level").textContent = level.name;
+      $("msg").textContent = level.message;
+      $("alert").style.background = level.color;
+      $("scoreRing").style.setProperty("--score-angle", Math.round(probability * 360) + "deg");
+      $("scoreRing").style.setProperty("--alert-bg", level.color);
+
+      const values = Object.values(factors).map(value => Math.max(value, 0));
+      const max = Math.max(...values, 1);
+      const sorted = Object.entries(factors).sort((left, right) => right[1] - left[1]);
+
+      $("bars").innerHTML = sorted.map(([name, value]) => {
+        const positive = Math.max(value, 0);
+        const width = Math.round(positive / max * 100);
+        const display = positive < 1 ? positive.toFixed(1) : positive.toFixed(0);
+        return `<div class="factor">
+          <span class="factor-name">${name}</span>
+          <div class="factor-track"><div class="factor-bar" style="width:${width}%"></div></div>
+          <span class="factor-value">${display}</span>
+        </div>`;
+      }).join("");
+    }
+
+    document.querySelectorAll("input, select").forEach(element => element.addEventListener("input", run));
+    document.querySelectorAll("[data-p]").forEach(button => {
+      button.addEventListener("click", () => {
+        const preset = PRESETS[button.dataset.p];
+        for (const key in preset) $(key).value = preset[key];
+        run();
+      });
+    });
+
+    run();
+  </script>
+</body>
+</html>
